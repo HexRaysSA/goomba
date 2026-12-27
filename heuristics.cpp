@@ -8,6 +8,7 @@
 
 #include "z3++_no_warn.h"
 #include "heuristics.hpp"
+#include "smt_convert.hpp"
 
 //-------------------------------------------------------------------------
 inline uint64 rand64()
@@ -95,7 +96,25 @@ bool is_mba(const minsn_t &insn)
     return false; // we only support 64-bit math
 
   mba_opc_counter_t cntr;
-  return CONST_CAST(minsn_t*)(&insn)->for_all_insns(cntr) != 0;
+  if ( CONST_CAST(minsn_t*)(&insn)->for_all_insns(cntr) == 0 )
+    return false;
+
+  // The opcodes look like MBA, but that says nothing about the operands.
+  // Reject the ones the verifiers cannot evaluate, instead of letting
+  // mop_to_expr() hit its INTERR later. For example the element count of an
+  // init_array,
+  //      sar (&glbA - &glbB), #3
+  // counts as one arithmetic plus one boolean opcode, yet its mop_a operands
+  // have no bitvector representation.
+  struct mop_checker_t : public mop_visitor_t
+  {
+    int idaapi visit_mop(mop_t *op, const tinfo_t *, bool) override
+    {
+      return can_convert_to_smt(*op) ? 0 : 1;
+    }
+  };
+  mop_checker_t moc;
+  return CONST_CAST(minsn_t*)(&insn)->for_all_ops(moc) == 0;
 }
 
 //-------------------------------------------------------------------------
