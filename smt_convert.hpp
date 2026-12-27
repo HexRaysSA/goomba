@@ -11,6 +11,28 @@
 #include <hexrays.hpp>
 
 //-------------------------------------------------------------------------
+// Can mop_to_expr() turn this operand into a bitvector? mop_d and mop_p are
+// structural, their parts are converted recursively. Everything else reaching
+// the converter is a bug, so is_mba() rejects it before we get here.
+// Note: lookup() also accepts mop_l, but mop_to_expr() never dispatches to it,
+// so local variables stay out of this set.
+inline bool can_convert_to_smt(const mop_t &op)
+{
+  switch ( op.t )
+  {
+    case mop_n:         // immediate value
+    case mop_d:         // result of another instruction
+    case mop_p:         // operand pair
+    case mop_r:         // register
+    case mop_S:         // stack variable
+    case mop_v:         // global variable
+      return true;
+    default:
+      return false;
+  }
+}
+
+//-------------------------------------------------------------------------
 class z3_converter_t
 {
   char namebuf[12];
